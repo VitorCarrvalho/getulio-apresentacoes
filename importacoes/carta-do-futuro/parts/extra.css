@@ -1,0 +1,18 @@
+<!-- CSS só das telas importadas (o resto vem da raiz 2026). Ids de tela iguais aos da apresentação de destino são renomeados no build. -->
+<style>
+#s-capa .photo img{object-position:22% 50%}
+#s-cf2 h2{font-size:104u;margin-top:20u;line-height:1.02}
+#s-cf2 .list{display:grid;grid-template-columns:1fr;gap:26u;margin-top:60u}
+#s-cf2 .list li{list-style:none;font-size:58u;display:flex;gap:26u;align-items:baseline;font-weight:600}
+#s-cf2 .list b{color:var(--gold);font-variant-numeric:tabular-nums}
+#s-cf3 h2{max-width:1400u}
+#s-cf1 .fim,#s-cf4 .fim{max-width:1750u}
+#s-cf1 .lines,#s-cf4 .lines{font-size:66u}
+</style>
+<style>
+#s-capa .brandrow{display:flex;align-items:center;gap:46u;margin-top:34u}
+#s-capa .brandrow .pl{height:190u;width:auto;display:block}
+#s-capa .brandrow i{display:block;width:2px;height:210u;background:var(--gold);opacity:.7}
+#s-capa h1{margin-top:0;font-size:112u;line-height:1.02}
+#s-capa .sub{margin-top:46u}
+</style>

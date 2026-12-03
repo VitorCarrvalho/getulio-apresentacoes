@@ -87,6 +87,67 @@ def carrega_raiz(nome):
                sections={m.group(1): m.group(0) for m in secs}, ordem=[m.group(1) for m in secs])
     return cfg
 
+IMP = os.path.join(R, 'importacoes')
+def carrega_import(nome):
+    """Importação = telas prontas vindas de outro arquivo (importacoes/<nome>/), encaixadas numa edição com
+       "importar": [{"de": "<nome>", "depois": "<id da tela>"}]. Mesma base de design da raiz de destino."""
+    d = os.path.join(IMP, nome)
+    cfg = json.load(open(os.path.join(d, 'import.json'), encoding='utf-8'))
+    body = read(os.path.join(d, 'parts/body.html'))
+    secs = list(SEC.finditer(body))
+    cfg.update(nome=nome, chave=re.sub(r'\W', '_', nome),
+               css=read(os.path.join(d, 'parts/extra.css')) if os.path.exists(os.path.join(d, 'parts/extra.css')) else '',
+               sections=[(m.group(1), m.group(0)) for m in secs],
+               notas=json.load(open(os.path.join(d, 'notas.json'), encoding='utf-8')) if os.path.exists(os.path.join(d, 'notas.json')) else {},
+               imgs={os.path.splitext(fn)[0]: data_uri(os.path.join(d, 'assets', fn)) for fn in sorted(os.listdir(os.path.join(d, 'assets'))) if os.path.splitext(fn)[1] in MIME} if os.path.isdir(os.path.join(d, 'assets')) else {})
+    return cfg
+
+def maior_num(sections):
+    ns = [0]
+    for sec in sections:
+        tag = sec[sec.index('<section'):sec.index('>', sec.index('<section'))]
+        for grupo in re.findall(r'data-nums?="([\d,]+)"', tag):
+            ns += [int(x) for x in grupo.split(',')]
+    return max(ns)
+
+def aplica_importacoes(cfg, rz, sections):
+    """Encaixa as telas importadas. Devolve (sections, css_extra, mapa_repetidas, notas_extra, imgs_extra, rodapes)."""
+    css_all, rep_all, notas_all, imgs_all, rodapes = '', {}, {}, {}, []
+    for imp in cfg.get('importar', []):
+        ic = carrega_import(imp['de'])
+        assert ic.get('base', '2026') == cfg.get('raiz', '2025'), f"{cfg['slug']}: a importação {ic['nome']} foi feita sobre a raiz {ic.get('base')}"
+        ids_destino = {re.search(r'\bid="([^"]+)"', x).group(1) for x in sections}
+        offset = maior_num(sections)
+        novos, ren = [], {}
+        for sid, html in ic['sections']:
+            nid = sid if sid not in ids_destino else f"{sid}--{ic['nome']}"
+            ren[sid] = nid
+            tag_end = html.index('>', html.index('<section'))
+            tag, rest = html[:tag_end], html[tag_end:]
+            tag = tag.replace(f'id="{sid}"', f'id="{nid}"', 1)
+            tag = re.sub(r'data-(nums?)="([\d,]+)"', lambda m: f'data-{m.group(1)}="' + ','.join(str(int(x) + offset) for x in m.group(2).split(',')) + '"', tag)
+            tag = tag.replace('class="slide', f'data-imp="{ic["chave"]}" class="imp-{ic["chave"]} slide', 1)
+            rest = re.sub(r'\{\{IMG:(\w+)\}\}', lambda m: '{{IMG:' + ic['chave'] + '__' + m.group(1) + '}}', rest)
+            novos.append(tag + rest)
+            nums = re.search(r'data-nums="([^"]+)"', html[:tag_end]) or re.search(r'data-num="([^"]+)"', html[:tag_end])
+            notas_all[nid] = [ic['notas'].get(n, '') for n in nums.group(1).split(',')] if nums else ['']
+        css = ic['css']
+        for a, b in ren.items():
+            if a != b: css = re.sub('#' + re.escape(a) + r'(?![\w-])', '#' + b, css)
+        css_all += css
+        for a, b in ren.items():
+            if a != b: rep_all.setdefault(a, []).append(b)
+        for a, bs in ic.get('repetidas', {}).items():
+            rep_all.setdefault(a, []).extend(ren.get(b, b) for b in ([bs] if isinstance(bs, str) else bs))
+        imgs_all.update({ic['chave'] + '__' + k: v for k, v in ic['imgs'].items()})
+        if ic.get('rodape_logo'):
+            rodapes.append((ic['chave'], ic['chave'] + '__' + ic['rodape_logo'], ic.get('rodape_alt', '')))
+        depois = imp.get('depois')
+        ids = [re.search(r'\bid="([^"]+)"', x).group(1) for x in sections]
+        pos = len(sections) if not depois else ids.index(depois) + 1
+        sections = sections[:pos] + novos + sections[pos:]
+    return sections, css_all, rep_all, notas_all, imgs_all, rodapes
+
 RAIZES = {}
 def raiz(nome):
     if nome not in RAIZES: RAIZES[nome] = carrega_raiz(nome)
@@ -113,14 +174,27 @@ def load(slug):
     assert len(set(telas)) == len(telas), f'{slug}: tela repetida'
     for t in rz['fixas']: assert t in telas, f'{slug}: {t} é obrigatória'
     if cfg.get('logo'): assert os.path.exists(logo_path(slug, cfg)), f'{slug}: logo não encontrado'
+    for imp in cfg.get('importar', []):
+        assert os.path.exists(os.path.join(IMP, imp['de'], 'import.json')), f"{slug}: importação {imp['de']} não existe"
+        assert not imp.get('depois') or imp['depois'] in telas, f"{slug}: tela {imp.get('depois')} não está nesta edição"
     cfg['_telas'] = telas
     return cfg
 
 def build_deck(cfg):
     slug = cfg['slug']
     rz = raiz(cfg.get('raiz', '2025'))
-    body = rz['pre'] + ''.join(rz['sections'][t] for t in cfg['_telas']) + rz['post']
+    sections, css_imp, rep_imp, notas_imp, imgs_imp, rodapes = aplica_importacoes(cfg, rz, [rz['sections'][t] for t in cfg['_telas']])
+    body = rz['pre'] + ''.join(sections) + rz['post']
     head, script = rz['head'], rz['script']
+    imgs = dict(rz['imgs'], **imgs_imp)
+    if cfg.get('importar'):
+        head = re.sub(r'(<style>)(.*?)(</style>)', lambda m: m.group(1) + dup_ids(m.group(2), rep_imp) + m.group(3), head, flags=re.S)
+        head = head.replace('</head>', css_imp + '\n<style>#foot .footlogo{display:none;height:46u;width:auto}' + ''.join(
+            f'#deck:has(.imp-{k}.on)~#foot .footlogo.imp-{k}{{display:block}}#deck:has(.imp-{k}.on)~#foot>span:not(.num){{display:none}}' for k, _, _ in rodapes) + '</style></head>', 1)
+        for k, img, alt in rodapes:
+            body = body.replace('<footer id="foot">', f'<footer id="foot"><img class="footlogo imp-{k}" src="{{{{IMG:{img}}}}}" alt="{H.escape(alt)}">', 1)
+        script = script.replace('const NOTES = {};', 'Object.assign(NOTES_BY_ID, ' + json.dumps(notas_imp, ensure_ascii=False) + ');\nconst NOTES = {};', 1)
+        assert 'Object.assign(NOTES_BY_ID' in script
     if cfg.get('numerado'):
         # rascunho de trabalho: cada tela mostra o número do slide do roteiro (some na versão aprovada)
         body = body.replace('<body>', '<body class="numerado">\n<div id="pnum" aria-hidden="true"></div>', 1)
@@ -140,7 +214,7 @@ def build_deck(cfg):
     script = script.replace('{{SYNC_SUFFIX}}', '' if slug == 'original' else '-' + slug)
     html = conv_units(head + body + script)
     html = html.replace('{{FONTS}}', FONTS)
-    html = re.sub(r'\{\{IMG:(\w+)\}\}', lambda m: rz['imgs'][m.group(1)], html)
+    html = re.sub(r'\{\{IMG:(\w+)\}\}', lambda m: imgs[m.group(1)], html)
     html = re.sub(r'\{\{IC:(\w+)\}\}', lambda m: ICONS[m.group(1)], html)
     html = re.sub(r'\{\{LOGO:(\d+)\}\}', lambda m: read(os.path.join(F, f'assets/image-13-{m.group(1)}.svg')).replace('<svg ', '<svg role="img" preserveAspectRatio="xMidYMid meet" '), html)
     html = html.replace('{{QR}}', read(os.path.join(F, 'assets/qr.svg')))
@@ -151,12 +225,12 @@ def build_deck(cfg):
     open(out, 'w', encoding='utf-8').write(html)
     capa = os.path.join(ED, slug, 'capa.webp')
     if os.path.exists(capa): shutil.copyfile(capa, os.path.join(os.path.dirname(out), 'capa.webp'))
-    print(f'  {slug:<24} {len(cfg["_telas"]):>2} telas  {len(html.encode())/1e6:.2f} MB' + ('  (rascunho: aba Rascunhos)' if cfg.get('rascunho') else ''))
+    print(f'  {slug:<24} {len(sections):>2} telas  {len(html.encode())/1e6:.2f} MB' + ('  (rascunho: aba Rascunhos)' if cfg.get('rascunho') else ''))
 
 def card(cfg):
     slug = cfg['slug']
     lp = logo_path(slug, cfg)
-    passos = sum(1 for _ in cfg['_telas'])
+    passos = len(cfg['_telas']) + sum(len(carrega_import(i['de'])['sections']) for i in cfg.get('importar', []))
     return {
         'slug': slug,
         'titulo': cfg.get('titulo', 'Como Encantar Seu Time'),

@@ -1,0 +1,21 @@
+{
+  "slug": "plamev-team-edition",
+  "raiz": "2026",
+  "titulo": "Como Encantar Seu Time",
+  "evento": "Plamev Team Edition",
+  "cliente": "Plamev",
+  "cidade": "",
+  "data": "2026-12-03",
+  "duracao_min": 105,
+  "categoria": "empresa",
+  "fixa": false,
+  "logo": "logo.png",
+  "logo_altura": 150,
+  "qr": true,
+  "telas": "todas",
+  "importar": [
+    { "de": "carta-do-futuro", "depois": "s-fim" }
+  ],
+  "rascunho": true,
+  "numerado": true
+}

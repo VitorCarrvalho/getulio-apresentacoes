@@ -69,6 +69,12 @@ Ids das telas, na ordem: s-capa, s-vid1, s-livro, s-3p, s-q1, s-q2, s-q3, s-p1, 
 - `"numerado": true` mostra o número do slide do roteiro no topo de cada tela, para conversar tela a tela. Sai na versão aprovada.
 - Fluxo: todo modelo ou edição novo sobe primeiro como rascunho numerado. Só depois do "aprovado" do Getúlio tira `rascunho` e `numerado`.
 
+## Importar telas de outro arquivo
+- Telas prontas feitas fora (ex.: ZIP gerado em outra conversa, no padrão deste repositório) ficam em `importacoes/<nome>/`: `parts/body.html` (as `<section>`), `parts/extra.css` (só o CSS dessas telas), `assets/` (imagens), `notas.json` (notas por número), `texto.json` (texto oficial das telas importadas, por número), `import.json` (`base` = raiz de destino, `repetidas`, `rodape_logo`) e `origem/` (material original: LEIA-ME, PDFs; não é publicado).
+- A edição puxa com `"importar": [{"de": "<nome>", "depois": "<id da tela>"}]`. O build encaixa as telas naquele ponto, renumera depois da última tela da edição, renomeia ids que colidem (`s-capa` → `s-capa--<nome>`, com o CSS junto), junta as notas e mostra o `rodape_logo` no rodapé só dessas telas.
+- O textcheck confere as telas importadas contra o `texto.json` delas.
+- Primeira importação: `carta-do-futuro` (Team Edition Plamev, 3/12/2026), na edição `plamev-team-edition` depois de `s-fim`.
+
 ## Vídeos: qualidade
 - O player do YouTube nasce em 1920x1080 e é só reduzido na tela (`--yts`), com `vq=hd1080`. O YouTube escolhe a qualidade pelo tamanho do player; antes, no painel 3:1 (pouca altura em pixels), ele mandava 360p/480p.
 - Vídeo que não está no YouTube (`data-video-file`, ex.: vídeo da casa no slide 16): o Getúlio escolhe o arquivo uma vez no computador do painel (botão ou arrastar); fica guardado no navegador (IndexedDB) e toca sozinho nas próximas vezes.

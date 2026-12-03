@@ -1,0 +1,9 @@
+{
+  "titulo": "Carta do Futuro",
+  "descricao": "Dinâmica de encerramento do Team Edition Plamev 2026: carta para quem você vai ser daqui a um ano.",
+  "base": "2026",
+  "duracao_min": 25,
+  "repetidas": { "s-sem": ["s-cf1", "s-cf4"] },
+  "rodape_logo": "plamevlogo",
+  "rodape_alt": "Plamev"
+}
